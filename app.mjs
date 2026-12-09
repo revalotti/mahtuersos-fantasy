@@ -1,6 +1,6 @@
-import { icon, hydrateIcons } from './icons.mjs?v=mxfshro1';
-import { mountField } from './lineup-field.mjs?v=mxfshro1';
-import { normalize, IDS, META, CHAMPIONS_PHASES, ENTRY_FEE, PREMIUM_COST, FULL_LEAGUE, BASE_PRIZES, prizeTable, championsPrize, standings, standingsWithMovement, records, roundWins, podiums, form, bestStreaks, biggestMargins, hallOfFame, chronological, roundKey, roundOrder, roundLabel, championsProgress, phaseStandings } from './domain.mjs?v=mxfshro1';
+import { icon, hydrateIcons } from './icons.mjs?v=mxfstaa6';
+import { mountField } from './lineup-field.mjs?v=mxfstaa6';
+import { normalize, IDS, META, CHAMPIONS_PHASES, ENTRY_FEE, PREMIUM_COST, FULL_LEAGUE, BASE_PRIZES, prizeTable, championsPrize, standings, standingsWithMovement, records, roundWins, podiums, form, bestStreaks, biggestMargins, hallOfFame, chronological, roundKey, roundOrder, roundLabel, championsProgress, phaseStandings } from './domain.mjs?v=mxfstaa6';
 const $ = (s,root=document) => root.querySelector(s);
 const $$ = (s,root=document) => [...root.querySelectorAll(s)];
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -501,9 +501,11 @@ function roundSelect(c,round) {
   const menu=dropdown({id:'round-dd',label:'Jornada',options:[...asc].reverse().map(r=>({value:roundUrl(roundKey(r),...keep),label:label(r),selected:roundKey(r)===roundKey(round)}))});
   return `${step(asc[i-1],'prev','Jornada anterior')}${menu}${step(asc[i+1],'next','Jornada siguiente')}`;
 }
+// Al abrir la pestaña se enseña la última jornada ya disputada entera; si ninguna lo está, la última en orden cronológico.
+const defaultRound=c=>{const asc=chronological(c.rounds);return asc.findLast(r=>!r.incomplete)||asc.at(-1);};
 function roundsView(c) {
   if(!c.rounds.length)return `<div class="panel">${empty('Cada jornada cuenta','Las jornadas aparecerán aquí en cuanto se publiquen sus resultados.','calendar')}</div>`;
-  const round={lineups:[],noBench:[],...(c.rounds.find(r=>roundKey(r)===currentRound)||chronological(c.rounds).at(-1))};
+  const round={lineups:[],noBench:[],...(c.rounds.find(r=>roundKey(r)===currentRound)||defaultRound(c))};
   const ranks=standings(c,[round]).filter(r=>round.scores.some(x=>x.playerId===r.id));
   // En un empate por abajo, el último de la jornada (el que decide la fianza) va el último de la tabla, no donde le toque por nombre.
   const lastAt=round.incomplete?-1:ranks.findIndex(r=>r.id===round.lastPlayerId);
