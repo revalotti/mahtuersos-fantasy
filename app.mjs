@@ -1,6 +1,6 @@
-import { icon, hydrateIcons } from './icons.mjs?v=mxxe6kk9';
-import { mountField } from './lineup-field.mjs?v=mxxe6kk9';
-import { normalize, IDS, META, CHAMPIONS_PHASES, ENTRY_FEE, PREMIUM_COST, FULL_LEAGUE, BASE_PRIZES, prizeTable, championsPrize, standings, standingsWithMovement, records, roundWins, podiums, form, bestStreaks, biggestMargins, hallOfFame, chronological, roundKey, roundOrder, roundLabel, championsProgress, phaseStandings } from './domain.mjs?v=mxxe6kk9';
+import { icon, hydrateIcons } from './icons.mjs?v=mxxee11j';
+import { mountField } from './lineup-field.mjs?v=mxxee11j';
+import { normalize, IDS, META, CHAMPIONS_PHASES, ENTRY_FEE, PREMIUM_COST, FULL_LEAGUE, BASE_PRIZES, prizeTable, championsPrize, standings, standingsWithMovement, records, roundWins, podiums, form, bestStreaks, biggestMargins, hallOfFame, chronological, roundKey, roundOrder, roundLabel, championsProgress, phaseStandings } from './domain.mjs?v=mxxee11j';
 const $ = (s,root=document) => root.querySelector(s);
 const $$ = (s,root=document) => [...root.querySelectorAll(s)];
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -59,8 +59,10 @@ function navigate(url,noScroll=false) {
   main.focus({preventScroll:true});
 }
 function roundCoverage(c) { return c.baseline?.throughRound || 0; }
-// Fecha de la última jornada jugada (la más alta que no sea aplazada); vacío si no hay ninguna.
-function lastRoundDate(c) { const r=[...c.rounds].filter(x=>!x.postponed&&x.date).sort((a,b)=>roundOrder(b)-roundOrder(a))[0]; return r?date(r.date):''; }
+// Fecha de la última jornada regular jugada; vacío si no hay ninguna.
+function lastRoundDate(c) { const r=lastRegular(c); return r?.date?date(r.date):''; }
+// Última jornada regular jugada, en el orden de Biwenger (una jornada adelantada, como una J23 jugada antes de la J16, no cuenta como la última).
+function lastRegular(c) { return chronological(c.rounds.filter(x=>!x.postponed)).at(-1); }
 function maxRound(c) { return Math.max(roundCoverage(c),0,...c.rounds.map(r=>r.number)); }
 function stat({label,value,suffix='',player=false,iconName,tone,sub='',aside=''}) { return `<div class="stat t-${tone}"><span class="stat-icon">${icon(iconName,22)}</span><div class="stat-body"><small>${label}</small>${aside?'<span class="stat-fig">':''}<strong class="${player?'player-stat':''}">${value}</strong>${suffix?`<em>${suffix}</em>`:''}${aside}${aside?'</span>':''}${sub?`<span class="stat-sub">${sub}</span>`:''}</div></div>`; }
 // ---- Componentes compartidos -------------------------------------------------
@@ -140,7 +142,7 @@ const HISTORY_PAGE=10;
 let historyPage=1,historyOwner=null;
 function historyHtml(c) {
   const real=realRoundsOf(c),pending=c.rounds.filter(r=>!r.postponed&&r.incomplete);
-  const rows=[...real,...pending].sort((a,b)=>roundOrder(b)-roundOrder(a)).map(r=>{
+  const rows=chronological([...real,...pending]).reverse().map(r=>{
     const chip=`<span class="value">${rchips([rchip(jr(r.number))])}</span>`;
     if(r.incomplete)return `<div class="list-row"><span class="player muted-row"><span class="avatar ghost" aria-hidden="true">?</span><span>Pendiente de partidos aplazados</span></span>${chip}</div>`;
     const p=c.players.find(x=>x.id===r.lastPlayerId);
@@ -414,7 +416,7 @@ function competition() {
   if(currentTab==='resumen') {
     const ranking=standings(c),best=records(c)[0],tiedBest=records(c).filter(r=>r.rank===1).length-1;
     if(isChamp)content=champSummary(c);
-    else content=`<div class="stat-grid">${stat({label:'Líder',value:ranking[0]?esc(ranking[0].name):'Por decidir',player:true,iconName:'crown',tone:'leader'})}${stat({label:'Última jornada',value:maxRound(c)||'—',suffix:isChamp?'':'/ 38',iconName:'calendar',tone:'round',sub:lastRoundDate(c)})}${stat({label:'Mejor jornada',value:best?num(best.points):'—',suffix:best?'pts':'',iconName:'medal',tone:'best',sub:best?`<span class="who-name">${esc(best.name)}${tiedBest>0?` · +${tiedBest} ${tiedBest===1?'empate':'empates'}`:''}</span><span class="who-photo">${avatar(best.name)}</span>`:'',aside:best?rchips([rchip(`J${best.number}`)]):''})}</div>${c.baseline?`<div class="notice">${icon('info',16)}<span>Clasificación inicial hasta la <strong>J${c.baseline.throughRound??'?'}</strong>. ${c.rounds.filter(r=>r.number<=c.baseline.throughRound).length< c.baseline.throughRound?'Récords y últimos puestos incluyen solo las jornadas registradas.':'Historial de jornadas inicial completo.'}</span></div>`:''}<div class="content-grid"><section class="panel">${panelHead('Clasificación',{iconName:'list-ordered'})}${table(c,isChamp?undefined:standings(c).slice(0,5))}<div class="table-note">${isChamp?'Puntos de las jornadas de MahtuChampions.':'<i class="dot champ"></i>Top 4 · Acceso a MahtuChampions en la J19.'}</div>${isChamp?'':`<a class="panel-link" href="/${currentId}?tab=clasificacion" data-route>Clasificación completa ${icon('arrow-right',16)}</a>`}</section><aside class="stack"><section class="panel">${panelHead('Mejores jornadas',{iconName:'medal',action:moreLink(`/${currentId}?tab=records`)})}${podium(c)}</section><section class="panel">${panelHead('Últimos puestos',{iconName:'arrow-down-to-line',action:moreLink(`/${currentId}?tab=ultimos`)})}${lastList(c)}</section></aside></div>`;
+    else content=`<div class="stat-grid">${stat({label:'Líder',value:ranking[0]?esc(ranking[0].name):'Por decidir',player:true,iconName:'crown',tone:'leader'})}${stat({label:'Última jornada',value:(isChamp?maxRound(c):lastRegular(c)?.number??roundCoverage(c))||'—',suffix:isChamp?'':'/ 38',iconName:'calendar',tone:'round',sub:lastRoundDate(c)})}${stat({label:'Mejor jornada',value:best?num(best.points):'—',suffix:best?'pts':'',iconName:'medal',tone:'best',sub:best?`<span class="who-name">${esc(best.name)}${tiedBest>0?` · +${tiedBest} ${tiedBest===1?'empate':'empates'}`:''}</span><span class="who-photo">${avatar(best.name)}</span>`:'',aside:best?rchips([rchip(`J${best.number}`)]):''})}</div>${c.baseline?`<div class="notice">${icon('info',16)}<span>Clasificación inicial hasta la <strong>J${c.baseline.throughRound??'?'}</strong>. ${c.rounds.filter(r=>r.number<=c.baseline.throughRound).length< c.baseline.throughRound?'Récords y últimos puestos incluyen solo las jornadas registradas.':'Historial de jornadas inicial completo.'}</span></div>`:''}<div class="content-grid"><section class="panel">${panelHead('Clasificación',{iconName:'list-ordered'})}${table(c,isChamp?undefined:standings(c).slice(0,5))}<div class="table-note">${isChamp?'Puntos de las jornadas de MahtuChampions.':'<i class="dot champ"></i>Top 4 · Acceso a MahtuChampions en la J19.'}</div>${isChamp?'':`<a class="panel-link" href="/${currentId}?tab=clasificacion" data-route>Clasificación completa ${icon('arrow-right',16)}</a>`}</section><aside class="stack"><section class="panel">${panelHead('Mejores jornadas',{iconName:'medal',action:moreLink(`/${currentId}?tab=records`)})}${podium(c)}</section><section class="panel">${panelHead('Últimos puestos',{iconName:'arrow-down-to-line',action:moreLink(`/${currentId}?tab=ultimos`)})}${lastList(c)}</section></aside></div>`;
   } else if(currentTab==='jornadas') content=roundsView(c);
   else if(currentTab==='clasificacion') content=standingsView(c);
   else if(currentTab==='clasificados') content=qualificationPanel();

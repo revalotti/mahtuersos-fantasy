@@ -12,8 +12,11 @@ export const roundKey = r => `${r.number}${r.postponed ? (r.postponed === 1 ? 'a
 export const roundOrder = r => r.number * 10 + (r.postponed || 0);
 // Orden cronológico de las jornadas: el normal (jornada y parte), salvo que una parte aplazada que se juega después de empezar jornadas posteriores
 // (p. ej. la «Jornada 6 aplazada 2», con partidos tras la J9) se coloca tras la última de ellas que ya había empezado. Usa la fecha propia de la parte.
+// Si todas las jornadas traen `order` (su posición en el listado de jornadas de Biwenger), manda ese orden: es el oficial y recoge también
+// las jornadas adelantadas (p. ej. una J23 jugada entre la J14 y la J15).
 export function chronological(rounds) {
   const asc = [...rounds].sort((a, b) => roundOrder(a) - roundOrder(b));
+  if (asc.length && asc.every(r => Number.isInteger(r.order))) return asc.sort((a, b) => a.order - b.order);
   const base = p => asc.find(r => !r.postponed && r.number === p.number);
   // Solo cuentan jornadas posteriores con fechas coherentes (las de las jornadas antiguas importadas no siempre lo son).
   const anchor = p => p.postponed && p.date ? asc.filter(r => !r.postponed && r.number > p.number && r.date && r.date <= p.date && base(p)?.date && r.date >= base(p).date).at(-1) : undefined;
@@ -57,11 +60,13 @@ export function standings(comp, rounds = comp.rounds) {
 // con el puesto de arriba, como la tabla general de Biwenger.
 export function standingsWithMovement(comp) {
   const rows = standings(comp);
-  const ordered = [...comp.rounds].sort((a, b) => roundOrder(a) - roundOrder(b));
+  // La jornada que mueve la clasificación es la última regular en orden cronológico (las partes aplazadas no mueven las flechas).
+  const ordered = chronological(comp.rounds);
+  const last = ordered.findLast(r => !r.postponed) ?? ordered.at(-1) ?? null;
   const hasPrevious = ordered.length >= 2 || (ordered.length === 1 && !!comp.baseline);
-  const previous = hasPrevious ? Object.fromEntries(standings({ ...comp, rounds: ordered.slice(0, -1) }).map(r => [r.id, r.rank])) : null;
+  const previous = hasPrevious ? Object.fromEntries(standings({ ...comp, rounds: comp.rounds.filter(r => r !== last && !(r.postponed && r.number === last.number)) }).map(r => [r.id, r.rank])) : null;
   return {
-    last: ordered.at(-1) ?? null,   // la jornada que mueve la clasificación (de ahí salen las flechas)
+    last,   // la jornada que mueve la clasificación (de ahí salen las flechas)
     shown: chronological(comp.rounds).at(-1) ?? null,   // la última jornada jugada, en orden cronológico (puede ser una parte aplazada)
     hasPrevious,
     rows: rows.map((r, i) => ({
@@ -100,7 +105,7 @@ export function podiums(comp) {
 }
 // Estado de forma: puntos en las últimas `size` jornadas (las abiertas por partidos pendientes cuentan, marcadas como provisionales).
 export function form(comp, size = 3) {
-  const recent = comp.rounds.filter(r => !r.postponed).sort((a, b) => roundOrder(a) - roundOrder(b)).slice(-size);
+  const recent = chronological(comp.rounds.filter(r => !r.postponed)).slice(-size);
   const rows = comp.players.map(p => {
     const rounds = recent.flatMap(r => r.scores.filter(s => s.playerId === p.id).map(s => ({ number: r.number, points: s.points })));
     return { id: p.id, name: p.name, rounds, points: Math.round(rounds.reduce((t, x) => t + x.points, 0) * 100) / 100 };
@@ -191,6 +196,7 @@ export function validateRound(value, comp, id) {
       return { local, visitante, estado: g.estado, ...(g.fecha !== undefined ? { fecha: g.fecha } : {}) };
     });
   }
+  if (value.order !== undefined) { if (!Number.isInteger(value.order) || value.order < 1 || value.order > 200) throw Error('Orden de la jornada no válido.'); out.order = value.order; }
   if (value.biwengerId !== undefined) { if (!Number.isInteger(value.biwengerId) || value.biwengerId < 1) throw Error('Identificador de Biwenger no válido.'); out.biwengerId = value.biwengerId; }
   return out;
 }
